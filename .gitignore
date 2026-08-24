@@ -1,0 +1,47 @@
+# Dependencies and generated test output
+**/node_modules/
+test-project/artifacts/
+test-project/test-results/
+playwright-report/
+test-results/
+coverage/
+*.log
+
+# Secrets and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*credentials*
+*secret*
+auth.json
+token.json
+storage-state*.json
+
+# Machine-specific agent state and upstream working clones
+.codex/
+.cline/
+.agents/
+sources/
+skills-local-backup-*/
+.staging-*/
+.backups/
+.cache/
+*.sqlite
+*.sqlite-*
+
+# Browser binaries and OS/editor artifacts
+ms-playwright/
+playwright-browsers/
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Generated screenshots and temporary files
+**/*.png
+**/*.jpg
+**/*.jpeg
+*.tmp
+*.temp

@@ -1,0 +1,3 @@
+import http from 'node:http';
+const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Toolkit Test</title></head><body><main><h1>Toolkit test</h1><form><label for="name">Name</label><input id="name" name="name" required><button>Continue</button></form><p id="status" role="status"></p></main><script>document.querySelector("form").addEventListener("submit",e=>{e.preventDefault();document.querySelector("#status").textContent="Ready"})</script></body></html>';
+http.createServer((_, res) => { res.writeHead(200, {'content-type':'text/html'}); res.end(html); }).listen(4173, '127.0.0.1');

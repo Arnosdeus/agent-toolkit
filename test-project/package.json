@@ -1,0 +1,6 @@
+{
+  "name": "agent-toolkit-playwright-test",
+  "private": true,
+  "scripts": {"test": "playwright test", "start": "node server.mjs"},
+  "devDependencies": {"@playwright/test": "^1.57.0"}
+}
