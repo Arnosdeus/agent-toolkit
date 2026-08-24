@@ -15,7 +15,7 @@ Write-Host "Toolkit`t$ToolkitRoot"
 Check 'Git repository and remote' {
   Require-Path (Join-Path $ToolkitRoot '.git') '.git'
   $remote = git -C $ToolkitRoot remote get-url origin
-  if ($remote -ne 'https://github.com/Arnosdeus/agent-toolkit.git') { throw "unexpected origin: $remote" }
+  if ($remote.TrimEnd('/') -replace '\.git$','' -ne 'https://github.com/Arnosdeus/agent-toolkit') { throw "unexpected origin: $remote" }
   if (-not $Ci -and (git -C $ToolkitRoot branch --show-current) -ne 'main') { throw 'expected main branch' }
 }
 Check 'Required files, directories, and version' {

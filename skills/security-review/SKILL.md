@@ -5,6 +5,13 @@ description: Review application changes for evidence-based security vulnerabilit
 
 # Security Review
 
+## Procedure and output
+
+Inspect trust boundaries, data flow, configuration, tests, and deployment
+assumptions before judging a finding. Report `CRITICAL`, `HIGH`, `MEDIUM`,
+`LOW`, or `INFORMATIONAL` findings as `file:line — evidence — impact — fix`.
+Mark unverified items as recommendations and never invent exploitability.
+
 Inspect trust boundaries, data flow, configuration, tests, and deployment
 assumptions before judging a finding. Review authentication, authorization/RBAC,
 sessions, secrets, validation, output encoding, SSRF, CSRF, XSS, SQL/NoSQL and

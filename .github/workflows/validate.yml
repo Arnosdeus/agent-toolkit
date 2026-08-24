@@ -16,6 +16,9 @@ jobs:
       - name: Validate repository structure
         shell: pwsh
         run: ./scripts/verify.ps1 -Ci
+      - name: Run lightweight toolkit tests
+        shell: pwsh
+        run: ./tests/validate-toolkit.ps1
       - name: Check committed paths
         shell: bash
         run: |

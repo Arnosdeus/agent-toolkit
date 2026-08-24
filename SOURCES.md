@@ -1,5 +1,9 @@
 # Installed Sources
 
+Original toolkit content is licensed under the root [MIT License](LICENSE).
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution and
+upstream licensing boundaries.
+
 ## TasteSkill
 
 - Repository requested: `https://github.com/tasteskill/tasteskill`
