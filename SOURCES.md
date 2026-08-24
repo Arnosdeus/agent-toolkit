@@ -46,7 +46,8 @@
 ## Playwright
 
 - Installed as a project-local dependency in `test-project`:
-  `@playwright/test` (npm) and Chromium via `npx playwright install chromium`.
+  `@playwright/test` version `1.62.1` (npm lockfile) and Chromium via
+  `npx playwright install chromium`.
 - The local `playwright` skill is intentionally thin and only explains when and
   how to use the actual CLI.
 

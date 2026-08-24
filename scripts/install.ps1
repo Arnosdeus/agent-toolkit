@@ -1,18 +1,18 @@
+[CmdletBinding()]
+param([switch]$SkipBrowser)
+
 $ErrorActionPreference = 'Stop'
-$ToolkitRoot = Split-Path -Parent $PSScriptRoot
+$ToolkitRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $testProject = Join-Path $ToolkitRoot 'test-project'
 Write-Host "Agent Toolkit: $ToolkitRoot"
-foreach ($command in @('node','npm','npx','git')) { if (-not (Get-Command $command -ErrorAction SilentlyContinue)) { throw "Required command not found: $command" } }
-$tasteNames = @('design-taste-frontend','image-to-code','redesign-existing-projects')
-$tasteMissing = $tasteNames | Where-Object { -not (Test-Path (Join-Path $env:USERPROFILE ".agents\skills\$_\SKILL.md")) }
-if ($tasteMissing) { npx --yes skills add https://github.com/tasteskill/tasteskill --skill design-taste-frontend image-to-code redesign-existing-projects --global --agent codex cline --copy --yes }
-if (-not (Test-Path (Join-Path $env:USERPROFILE '.agents\skills\web-design-guidelines\SKILL.md'))) { npx --yes skills add https://github.com/vercel-labs/agent-skills --skill web-design-guidelines --global --agent codex cline --copy --yes }
-$awesomeSource = Join-Path $ToolkitRoot 'sources\awesome-design-md'
-if (-not (Test-Path $awesomeSource)) { New-Item -ItemType Directory (Split-Path $awesomeSource) -Force | Out-Null; git clone --depth 1 https://github.com/VoltAgent/awesome-design-md.git $awesomeSource }
+foreach($command in @('git','node','npm','npx')) { if(-not(Get-Command $command -ErrorAction SilentlyContinue)){throw "Required command not found: $command"} }
+if(-not(Test-Path (Join-Path $ToolkitRoot '.git'))){throw 'Run install from a cloned agent-toolkit repository.'}
+foreach($dir in @('rules','skills','scripts','test-project')){if(-not(Test-Path (Join-Path $ToolkitRoot $dir))){New-Item -ItemType Directory (Join-Path $ToolkitRoot $dir) | Out-Null}}
 Push-Location $testProject
 try {
-  if (-not (Test-Path -LiteralPath (Join-Path $testProject 'node_modules\@playwright\test'))) { npm install }
-  npx playwright install chromium
+  if(-not(Test-Path (Join-Path $testProject 'node_modules\@playwright\test'))){npm ci}
+  if(-not $SkipBrowser){npx playwright install chromium}
 } finally { Pop-Location }
-& (Join-Path $PSScriptRoot 'sync.ps1')
-& (Join-Path $PSScriptRoot 'verify.ps1')
+& (Join-Path $PSScriptRoot 'sync.ps1') -NoPull
+if($LASTEXITCODE -ne 0){throw 'Synchronization failed.'}
+Write-Host 'Installation complete.' -ForegroundColor Green

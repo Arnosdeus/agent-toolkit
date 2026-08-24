@@ -1,19 +1,52 @@
-$ErrorActionPreference = 'Continue'
-$ToolkitRoot = Split-Path -Parent $PSScriptRoot
-$testProject = Join-Path $ToolkitRoot 'test-project'
-function Check($Label, [scriptblock]$Action) { try { $global:LASTEXITCODE = 0; & $Action; if ($LASTEXITCODE -eq 0 -or $null -eq $LASTEXITCODE) { Write-Host "PASS`t$Label" -ForegroundColor Green } else { Write-Host "FAIL`t$Label (exit $LASTEXITCODE)" -ForegroundColor Red } } catch { Write-Host "FAIL`t$Label`: $($_.Exception.Message)" -ForegroundColor Red } }
-Write-Host '=== Agent Toolkit Verification ==='
+[CmdletBinding()]
+param([switch]$Ci)
+
+$ErrorActionPreference = 'Stop'
+$ToolkitRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$failures = [System.Collections.Generic.List[string]]::new()
+function Check($Name, [scriptblock]$Action) {
+  try { & $Action; Write-Host "PASS`t$Name" -ForegroundColor Green }
+  catch { $failures.Add("$Name`: $($_.Exception.Message)"); Write-Host "FAIL`t$Name`: $($_.Exception.Message)" -ForegroundColor Red }
+}
+function Require-Path($Path, $Label) { if (-not (Test-Path -LiteralPath $Path)) { throw "$Label missing: $Path" } }
+
+Write-Host "=== Agent Toolkit Verification ==="
 Write-Host "Toolkit`t$ToolkitRoot"
-Write-Host "Node`t$(node --version 2>$null)"
-Write-Host "npm`t$(npm --version 2>$null)"
-Write-Host "Git`t$(git --version 2>$null)"
-Write-Host "Python`t$(python --version 2>$null)"
-Write-Host "Codex`t$(codex --version 2>$null | Select-Object -First 1)"
-Write-Host "Cline`t$(cline --version 2>$null | Select-Object -First 1)"
-Check 'Toolkit structure' { $required=@('AGENTS.md','README.md','SOURCES.md','.gitignore','rules','scripts','skills','test-project'); foreach($x in $required){if(-not (Test-Path (Join-Path $ToolkitRoot $x))) {throw "$x missing"}}; $n=@('design-taste-frontend','image-to-code','redesign-existing-projects','web-design-guidelines','playwright','task-skill','security-review','frontend-review','backend-review','accessibility-review','performance-review','dependency-review','git-review'); foreach($x in $n){if(-not (Test-Path (Join-Path $ToolkitRoot "skills\$x\SKILL.md"))) {throw "skill $x missing"}}; foreach($x in @('install.ps1','sync.ps1','verify.ps1')){if(-not (Test-Path (Join-Path $ToolkitRoot "scripts\$x"))) {throw "script $x missing"}} }
-Check 'Codex skill links' { $p=Join-Path $env:USERPROFILE '.codex\skills'; $n=@('design-taste-frontend','image-to-code','redesign-existing-projects','web-design-guidelines','playwright','task-skill','security-review','frontend-review','backend-review','accessibility-review','performance-review','dependency-review','git-review'); foreach($x in $n){$q=Join-Path $p $x; if(-not (Test-Path (Join-Path $q 'SKILL.md'))) {throw "$x missing"}; if((Get-Item $q -Force).Target -and -not (Test-Path $q)) {throw "$x broken"}} }
-Check 'Cline skill links' { $p=Join-Path $env:USERPROFILE '.cline\skills'; $n=@('design-taste-frontend','image-to-code','redesign-existing-projects','web-design-guidelines','playwright','task-skill','security-review','frontend-review','backend-review','accessibility-review','performance-review','dependency-review','git-review'); foreach($x in $n){$q=Join-Path $p $x; if(-not (Test-Path (Join-Path $q 'SKILL.md'))) {throw "$x missing"}; if((Get-Item $q -Force).Target -and -not (Test-Path $q)) {throw "$x broken"}} }
-Check 'Cline global rule' { if (-not (Test-Path (Join-Path $env:USERPROFILE 'Documents\Cline\Rules\agent-toolkit.md'))) { throw 'rule missing' } }
-Check 'No publish-risk files' { $bad=Get-ChildItem $ToolkitRoot -Recurse -Force -File -ErrorAction SilentlyContinue | Where-Object {$_.FullName -notmatch '\\(node_modules|sources|\.git|\.backups)\\' -and $_.Name -match '(^\.env($|\.)|\.pem$|\.key$|credentials|auth\.json|token\.json|\.log$)'}; if($bad){throw (($bad | Select-Object -ExpandProperty FullName) -join ', ')} }
-Push-Location $testProject
-try { Check 'Playwright CLI' { npx playwright --version }; Check 'Chromium launch and smoke test' { npx playwright test } } finally { Pop-Location }
+Check 'Git repository and remote' {
+  Require-Path (Join-Path $ToolkitRoot '.git') '.git'
+  $remote = git -C $ToolkitRoot remote get-url origin
+  if ($remote -ne 'https://github.com/Arnosdeus/agent-toolkit.git') { throw "unexpected origin: $remote" }
+  if (-not $Ci -and (git -C $ToolkitRoot branch --show-current) -ne 'main') { throw 'expected main branch' }
+}
+Check 'Required files, directories, and version' {
+  foreach ($p in @('AGENTS.md','README.md','SOURCES.md','.gitignore','VERSION','rules','skills','scripts','test-project')) { Require-Path (Join-Path $ToolkitRoot $p) $p }
+  $version = (Get-Content (Join-Path $ToolkitRoot 'VERSION') -Raw).Trim()
+  if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "invalid VERSION: $version" }
+}
+$expectedSkills = @('design-taste-frontend','image-to-code','redesign-existing-projects','web-design-guidelines','playwright','task-skill','security-review','frontend-review','backend-review','accessibility-review','performance-review','dependency-review','git-review')
+Check 'Skills and Markdown' {
+  foreach ($name in $expectedSkills) { $file=Join-Path $ToolkitRoot "skills\$name\SKILL.md"; Require-Path $file "skill $name"; if ((Get-Item $file).Length -lt 40) { throw "skill $name is empty" }; if ((Get-Content $file -Raw) -notmatch '(?m)^---\s*\r?\n') { throw "skill $name lacks frontmatter" } }
+  Get-ChildItem $ToolkitRoot -Recurse -File -Filter '*.md' | ForEach-Object { if ($_.Length -eq 0) { throw "empty Markdown: $($_.FullName)" } }
+}
+Check 'PowerShell syntax' {
+  Get-ChildItem (Join-Path $ToolkitRoot 'scripts') -Filter '*.ps1' | ForEach-Object {
+    $tokens=$null; $errors=$null; [System.Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$tokens,[ref]$errors) | Out-Null
+    if ($errors.Count) { throw "$($_.Name): $($errors[0].Message)" }
+  }
+}
+if (-not $Ci) {
+  Check 'Codex integrations' { foreach($n in $expectedSkills){Require-Path (Join-Path $env:USERPROFILE ".codex\skills\$n\SKILL.md") "Codex $n"} }
+  Check 'Cline integrations' { foreach($n in $expectedSkills){Require-Path (Join-Path $env:USERPROFILE ".cline\skills\$n\SKILL.md") "Cline $n"}; Require-Path (Join-Path $env:USERPROFILE 'Documents\Cline\Rules\agent-toolkit.md') 'Cline global rule' }
+}
+Check 'No publish-risk files' {
+  $tracked = @(git -C $ToolkitRoot ls-files)
+  $bad = $tracked | Where-Object { $_ -match '(^|/)(node_modules|sources|\.backups|artifacts|test-results)(/|$)' -or $_ -match '(^|/)(\.env($|\.)|.*\.(pem|key|log|sqlite)$|.*(credentials|auth\.json|token\.json).*)' }
+  if ($bad) { throw ($bad -join ', ') }
+  $patterns='-----BEGIN (RSA|OPENSSH|EC|DSA) PRIVATE KEY-----','AKIA[0-9A-Z]{16}','ghp_[A-Za-z0-9]{20,}'
+  foreach($pattern in $patterns){ if (git -C $ToolkitRoot grep -n -E -e $pattern -- ':!scripts/verify.ps1' ':!.github/workflows/validate.yml' 2>$null) { throw "secret-like pattern: $pattern" } }
+}
+if (-not $Ci) {
+  Check 'Playwright CLI and smoke test' { Push-Location (Join-Path $ToolkitRoot 'test-project'); try { npm exec -- playwright --version; npm exec -- playwright test } finally { Pop-Location } }
+} else { Check 'Playwright package metadata' { Require-Path (Join-Path $ToolkitRoot 'test-project\package.json') 'package.json'; Require-Path (Join-Path $ToolkitRoot 'test-project\package-lock.json') 'package-lock.json' } }
+if ($failures.Count) { Write-Error (($failures | ForEach-Object { "- $_" }) -join "`n"); exit 1 }
+Write-Host 'Verification complete.' -ForegroundColor Green

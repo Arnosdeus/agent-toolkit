@@ -1,61 +1,53 @@
+[CmdletBinding()]
+param([switch]$NoPull, [switch]$NoUpstream)
+
 $ErrorActionPreference = 'Stop'
-$ToolkitRoot = Split-Path -Parent $PSScriptRoot
+$ToolkitRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $Skills = Join-Path $ToolkitRoot 'skills'
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-
 function Ensure-Directory($Path) { if (-not (Test-Path -LiteralPath $Path)) { New-Item -ItemType Directory -Path $Path -Force | Out-Null } }
-function Manifest($Path) {
-  Get-ChildItem -LiteralPath $Path -Recurse -File | ForEach-Object {
-    $relative = $_.FullName.Substring($Path.Length).TrimStart('\\')
-    "$relative`t$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash)"
-  } | Sort-Object
-}
-function Update-Upstream($Repo, $SkillsToInstall) {
-  & npx --yes skills add $Repo --skill $SkillsToInstall --global --agent codex cline --copy --yes
-  if ($LASTEXITCODE -ne 0) { throw "Upstream skill refresh failed: $Repo" }
-}
-function Refresh-Canonical($Name) {
-  $source = Join-Path $env:USERPROFILE ".agents\skills\$Name"
-  $target = Join-Path $Skills $Name
-  if (-not (Test-Path -LiteralPath $source)) { throw "Installed upstream skill missing: $Name" }
-  if (-not (Test-Path -LiteralPath $target)) { Copy-Item -LiteralPath $source -Destination $target -Recurse -Force; return }
-  if ((Manifest $source) -join "`n" -ne (Manifest $target) -join "`n") {
-    $backupRoot = Join-Path $ToolkitRoot ".backups\upstream-$Name-$stamp"
-    Ensure-Directory (Split-Path $backupRoot)
-    Copy-Item -LiteralPath $target -Destination $backupRoot -Recurse -Force
-    Remove-Item -LiteralPath $target -Recurse -Force
-    Copy-Item -LiteralPath $source -Destination $target -Recurse -Force
-    Write-Host "Updated $Name; preserved prior copy at $backupRoot"
+function Require-Path($Path, $Label) { if (-not (Test-Path -LiteralPath $Path)) { throw "$Label missing: $Path" } }
+function Manifest($Path) { Get-ChildItem $Path -Recurse -File | ForEach-Object { "$($_.FullName.Substring($Path.Length).TrimStart('\\'))`t$((Get-FileHash $_.FullName).Hash)" } | Sort-Object }
+function Refresh-FromGlobal($Name) {
+  $source=Join-Path $env:USERPROFILE ".agents\skills\$Name"; $target=Join-Path $Skills $Name
+  if (-not (Test-Path $source)) { throw "upstream skill unavailable: $Name" }
+  if (-not (Test-Path $target)) { Copy-Item $source $target -Recurse -Force; return }
+  if (((Manifest $source) -join "`n") -ne ((Manifest $target) -join "`n")) {
+    $backup=Join-Path $ToolkitRoot ".backups\upstream-$Name-$stamp"; Ensure-Directory (Split-Path $backup)
+    Copy-Item $target $backup -Recurse -Force; Remove-Item $target -Recurse -Force; Copy-Item $source $target -Recurse -Force
+    Write-Host "Updated $Name; backup: $backup"
   }
 }
-function Link-Directory($Target, $Source) {
-  Ensure-Directory (Split-Path -Parent $Target)
-  $resolvedSource = (Get-Item -LiteralPath $Source -Force).FullName
-  if (Test-Path -LiteralPath $Target) {
-    $item = Get-Item -LiteralPath $Target -Force
-    if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -and ($item.Target -contains $resolvedSource)) { return }
-    if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { Remove-Item -LiteralPath $Target -Recurse -Force }
-    else { Move-Item -LiteralPath $Target -Destination "$Target.backup-$stamp"; Write-Host "Preserved existing $Target" }
+function Link-Skill($Base, $Name) {
+  $target=Join-Path $Base $Name; $source=Join-Path $Skills $Name; Ensure-Directory $Base
+  if (Test-Path $target) {
+    $item=Get-Item $target -Force
+    if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -and ($item.Target -contains (Get-Item $source).FullName)) { return }
+    if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { Remove-Item $target -Recurse -Force }
+    else { Move-Item $target "$target.backup-$stamp"; Write-Host "Preserved existing integration: $target" }
   }
-  New-Item -ItemType Junction -Path $Target -Target $resolvedSource | Out-Null
+  New-Item -ItemType Junction -Path $target -Target (Get-Item $source).FullName | Out-Null
 }
 
-Update-Upstream 'https://github.com/tasteskill/tasteskill' @('design-taste-frontend','image-to-code','redesign-existing-projects')
-Update-Upstream 'https://github.com/vercel-labs/agent-skills' @('web-design-guidelines')
-foreach ($name in @('design-taste-frontend','image-to-code','redesign-existing-projects','web-design-guidelines')) { Refresh-Canonical $name }
-
-foreach ($base in @((Join-Path $env:USERPROFILE '.codex\skills'),(Join-Path $env:USERPROFILE '.cline\skills'))) {
-  Ensure-Directory $base
-  Get-ChildItem -LiteralPath $Skills -Directory | ForEach-Object { Link-Directory (Join-Path $base $_.Name) $_.FullName }
+Require-Path (Join-Path $ToolkitRoot '.git') '.git'
+$dirty=@(git -C $ToolkitRoot status --porcelain)
+if ($dirty.Count) { Write-Warning 'Toolkit has local changes; skipping pull to avoid overwriting them.' }
+elseif (-not $NoPull) {
+  git -C $ToolkitRoot fetch origin
+  $branch=git -C $ToolkitRoot branch --show-current
+  if ($branch -eq 'main' -and (git -C $ToolkitRoot rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>$null) -eq 'origin/main') { git -C $ToolkitRoot pull --ff-only origin main }
 }
-
-$canonicalAgents = Join-Path $ToolkitRoot 'AGENTS.md'
-$clineRules = Join-Path $env:USERPROFILE 'Documents\Cline\Rules'
-Ensure-Directory $clineRules
-$ruleTarget = Join-Path $clineRules 'agent-toolkit.md'
-if (-not (Test-Path -LiteralPath $ruleTarget)) { New-Item -ItemType HardLink -Path $ruleTarget -Target $canonicalAgents | Out-Null }
-$codexAgents = Join-Path $env:USERPROFILE '.codex\AGENTS.md'
-if (-not (Test-Path -LiteralPath $codexAgents)) { New-Item -ItemType HardLink -Path $codexAgents -Target $canonicalAgents | Out-Null }
-$testAgents = Join-Path $ToolkitRoot 'test-project\AGENTS.md'
-if (-not (Test-Path -LiteralPath $testAgents)) { New-Item -ItemType HardLink -Path $testAgents -Target $canonicalAgents | Out-Null }
-Write-Host "Synchronized upstream copies and agent integrations from $ToolkitRoot"
+if (-not $NoUpstream) {
+  & npx --yes skills add https://github.com/tasteskill/tasteskill --skill design-taste-frontend image-to-code redesign-existing-projects --global --agent codex cline --copy --yes
+  if ($LASTEXITCODE -ne 0) { throw 'TasteSkill update failed' }
+  & npx --yes skills add https://github.com/vercel-labs/agent-skills --skill web-design-guidelines --global --agent codex cline --copy --yes
+  if ($LASTEXITCODE -ne 0) { throw 'Vercel skill update failed' }
+}
+foreach($n in @('design-taste-frontend','image-to-code','redesign-existing-projects','web-design-guidelines')) { Refresh-FromGlobal $n }
+foreach($base in @((Join-Path $env:USERPROFILE '.codex\skills'),(Join-Path $env:USERPROFILE '.cline\skills'))) { foreach($n in (Get-ChildItem $Skills -Directory).Name) { Link-Skill $base $n } }
+$canonical=Join-Path $ToolkitRoot 'AGENTS.md'
+$codexAgents=Join-Path $env:USERPROFILE '.codex\AGENTS.md'; Ensure-Directory (Split-Path $codexAgents); if(-not(Test-Path $codexAgents)){New-Item -ItemType HardLink -Path $codexAgents -Target $canonical | Out-Null}
+$clineAgents=Join-Path $env:USERPROFILE 'Documents\Cline\Rules\agent-toolkit.md'; Ensure-Directory (Split-Path $clineAgents); if(-not(Test-Path $clineAgents)){New-Item -ItemType HardLink -Path $clineAgents -Target $canonical | Out-Null}
+& (Join-Path $PSScriptRoot 'verify.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'verification failed after synchronization' }
+Write-Host "Synchronization complete: $ToolkitRoot" -ForegroundColor Green

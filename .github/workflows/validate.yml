@@ -1,0 +1,25 @@
+name: Validate agent toolkit
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate repository structure
+        shell: pwsh
+        run: ./scripts/verify.ps1 -Ci
+      - name: Check committed paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          ! git ls-files | grep -E '(^|/)(node_modules|sources|\.backups|artifacts|test-results)(/|$)'
+          ! git ls-files | grep -E '(^|/)(\.env($|\.)|.*\.(pem|key|log|sqlite)$)'
+          if git grep -n -E -e '-----BEGIN (RSA|OPENSSH|EC|DSA) PRIVATE KEY-----|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,}' -- ':!scripts/verify.ps1' ':!.github/workflows/validate.yml'; then exit 1; fi
