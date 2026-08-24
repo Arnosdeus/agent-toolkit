@@ -13,6 +13,13 @@ foreach ($file in Get-ChildItem (Join-Path $root 'scripts') -Filter '*.ps1') {
   if ($errors.Count) { throw "Invalid PowerShell: $($file.Name)" }
 }
 $tracked = git -C $root ls-files
-$machinePath = 'C:' + '\Users\rumma'
-foreach ($path in $tracked) { if ((Get-Content (Join-Path $root $path) -Raw -ErrorAction SilentlyContinue) -like "*$machinePath*") { throw "Machine-specific path found: $path" } }
+$machinePaths = @([Environment]::GetFolderPath('UserProfile'), $env:USERPROFILE, $env:HOME) |
+  Where-Object { $_ } |
+  Sort-Object -Unique
+foreach ($path in $tracked) {
+  $content = Get-Content (Join-Path $root $path) -Raw -ErrorAction SilentlyContinue
+  foreach ($machinePath in $machinePaths) {
+    if ($content -like "*$machinePath*") { throw "Machine-specific path found: $path" }
+  }
+}
 Write-Host 'Toolkit tests passed.' -ForegroundColor Green

@@ -57,3 +57,4 @@ if ($failures.Count) {
   exit 1
 }
 Write-Host 'Verification complete.' -ForegroundColor Green
+exit 0
