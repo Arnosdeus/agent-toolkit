@@ -51,5 +51,9 @@ Check 'No publish-risk files' {
 if (-not $Ci) {
   Check 'Playwright CLI and smoke test' { Push-Location (Join-Path $ToolkitRoot 'test-project'); try { npm exec -- playwright --version; npm exec -- playwright test } finally { Pop-Location } }
 } else { Check 'Playwright package metadata' { $testProject = Join-Path $ToolkitRoot 'test-project'; Require-Path (Join-Path $testProject 'package.json') 'package.json'; Require-Path (Join-Path $testProject 'package-lock.json') 'package-lock.json' } }
-if ($failures.Count) { Write-Error (($failures | ForEach-Object { "- $_" }) -join "`n"); exit 1 }
+if ($failures.Count) {
+  foreach ($failure in $failures) { Write-Output "::error title=Toolkit verifier::$failure" }
+  Write-Error (($failures | ForEach-Object { "- $_" }) -join "`n")
+  exit 1
+}
 Write-Host 'Verification complete.' -ForegroundColor Green
