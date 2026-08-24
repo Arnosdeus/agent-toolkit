@@ -27,7 +27,8 @@ Check 'Required files, directories, and version' {
 }
 $expectedSkills = @('design-taste-frontend','image-to-code','redesign-existing-projects','web-design-guidelines','playwright','task-skill','security-review','frontend-review','backend-review','accessibility-review','performance-review','dependency-review','git-review')
 Check 'Skills and Markdown' {
-  foreach ($name in $expectedSkills) { $file=Join-Path $ToolkitRoot "skills\$name\SKILL.md"; Require-Path $file "skill $name"; if ((Get-Item $file).Length -lt 40) { throw "skill $name is empty" }; if ((Get-Content $file -Raw) -notmatch '(?m)^---\s*\r?\n') { throw "skill $name lacks frontmatter" } }
+  $skillsRoot = Join-Path $ToolkitRoot 'skills'
+  foreach ($name in $expectedSkills) { $file=Join-Path (Join-Path $skillsRoot $name) 'SKILL.md'; Require-Path $file "skill $name"; if ((Get-Item $file).Length -lt 40) { throw "skill $name is empty" }; if ((Get-Content $file -Raw) -notmatch '(?m)^---\s*\r?\n') { throw "skill $name lacks frontmatter" } }
   Get-ChildItem $ToolkitRoot -Recurse -File -Filter '*.md' | ForEach-Object { if ($_.Length -eq 0) { throw "empty Markdown: $($_.FullName)" } }
 }
 Check 'PowerShell syntax' {
@@ -49,6 +50,6 @@ Check 'No publish-risk files' {
 }
 if (-not $Ci) {
   Check 'Playwright CLI and smoke test' { Push-Location (Join-Path $ToolkitRoot 'test-project'); try { npm exec -- playwright --version; npm exec -- playwright test } finally { Pop-Location } }
-} else { Check 'Playwright package metadata' { Require-Path (Join-Path $ToolkitRoot 'test-project\package.json') 'package.json'; Require-Path (Join-Path $ToolkitRoot 'test-project\package-lock.json') 'package-lock.json' } }
+} else { Check 'Playwright package metadata' { $testProject = Join-Path $ToolkitRoot 'test-project'; Require-Path (Join-Path $testProject 'package.json') 'package.json'; Require-Path (Join-Path $testProject 'package-lock.json') 'package-lock.json' } }
 if ($failures.Count) { Write-Error (($failures | ForEach-Object { "- $_" }) -join "`n"); exit 1 }
 Write-Host 'Verification complete.' -ForegroundColor Green
