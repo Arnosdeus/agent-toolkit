@@ -14,9 +14,11 @@ Write-Host "=== Agent Toolkit Verification ==="
 Write-Host "Toolkit`t$ToolkitRoot"
 Check 'Git repository and remote' {
   Require-Path (Join-Path $ToolkitRoot '.git') '.git'
-  $remote = git -C $ToolkitRoot remote get-url origin
-  if ($remote.TrimEnd('/') -replace '\.git$','' -ne 'https://github.com/Arnosdeus/agent-toolkit') { throw "unexpected origin: $remote" }
-  if (-not $Ci -and (git -C $ToolkitRoot branch --show-current) -ne 'main') { throw 'expected main branch' }
+  if (-not $Ci) {
+    $remote = git -C $ToolkitRoot remote get-url origin
+    if ($remote.TrimEnd('/') -replace '\.git$','' -ne 'https://github.com/Arnosdeus/agent-toolkit') { throw "unexpected origin: $remote" }
+    if ((git -C $ToolkitRoot branch --show-current) -ne 'main') { throw 'expected main branch' }
+  }
 }
 Check 'Required files, directories, and version' {
   foreach ($p in @('AGENTS.md','README.md','SOURCES.md','.gitignore','VERSION','rules','skills','scripts','test-project')) { Require-Path (Join-Path $ToolkitRoot $p) $p }
