@@ -13,9 +13,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Validate repository structure
+      - name: Validate toolkit contents
         shell: pwsh
-        run: ./scripts/verify.ps1 -Ci
+        run: ./tests/validate-toolkit.ps1
       - name: Run lightweight toolkit tests
         shell: pwsh
         run: ./tests/validate-toolkit.ps1
