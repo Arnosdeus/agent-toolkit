@@ -53,9 +53,10 @@
 ## Canonical and discovery paths
 
 The official skill store is `%USERPROFILE%\\.agents\\skills`. The toolkit's
-`skills/` directory exposes those official folders by junction, while the
-toolkit-owned `playwright` and `task-skill` folders remain local. Codex and Cline
-are synchronized to the toolkit paths by `scripts/sync.ps1`.
+`skills/` directory contains source-controlled copies of the selected official
+skills, while `playwright`, `task-skill`, and the review skills are local. Codex
+and Cline are synchronized to the toolkit paths by directory junctions from
+`scripts/sync.ps1`.
 
 `%USERPROFILE%\\.codex\\AGENTS.md` and
 `%USERPROFILE%\\Documents\\Cline\\Rules\\agent-toolkit.md` now hard-link to the

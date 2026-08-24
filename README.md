@@ -13,9 +13,9 @@ and other coding agents. This directory is the canonical source of truth.
 
 ## Usage
 
-Run `pwsh -File scripts/verify.ps1` to inspect the setup. Run
-`pwsh -File scripts/sync.ps1` after changing the canonical files. The scripts
-create directory junctions where supported and preserve existing agent files.
+Run `powershell.exe -File scripts/verify.ps1` to inspect the setup. Run
+`powershell.exe -File scripts/sync.ps1` to refresh upstream skills and recreate
+agent junctions after changing the canonical files.
 
 TasteSkill and Vercel skills are installed from their official repositories;
 see `SOURCES.md`. No ambiguous third-party `AwesomeDesign.md` source was
